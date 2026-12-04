@@ -48,3 +48,49 @@ jobs:
           gh release create latest Suflyor.ipa \
             --title "Суфлёр — последняя сборка" \
             --notes "Сборка от $(date -u +'%Y-%m-%d %H:%M') UTC. Скачай Suflyor.ipa и установи через Sideloadly."
+
+  preview:
+    runs-on: macos-15
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build for simulator
+        run: |
+          xcodebuild -project Suflyor.xcodeproj -scheme Suflyor \
+            -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build-sim \
+            CODE_SIGNING_ALLOWED=NO build
+
+      - name: Screenshots
+        run: |
+          UDID=$(xcrun simctl list devices available | grep -E "iPhone 1[5-9]" | grep -v -E "Pro|Plus|Max" | head -1 | grep -oE '[0-9A-F]{8}-([0-9A-F]{4}-){3}[0-9A-F]{12}')
+          echo "Simulator: $UDID"
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          APP=build-sim/Build/Products/Debug-iphonesimulator/Suflyor.app
+          xcrun simctl install "$UDID" "$APP"
+          mkdir -p shots
+          for mode in marked plain; do
+            xcrun simctl terminate "$UDID" com.igor.suflyor || true
+            xcrun simctl launch "$UDID" com.igor.suflyor -previewMode $mode
+            sleep 5
+            xcrun simctl io "$UDID" screenshot "shots/$mode.png"
+          done
+
+      - name: Publish screenshots to branch previews
+        run: |
+          cd shots
+          git init -q -b previews
+          git config user.name "ci"
+          git config user.email "ci@example.com"
+          git add -A
+          git commit -q -m "Скриншоты проверки"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" previews

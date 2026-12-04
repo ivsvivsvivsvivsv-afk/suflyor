@@ -7,7 +7,13 @@ import Security
 @main
 struct SuflyorApp: App {
     var body: some Scene {
-        WindowGroup { ContentView() }
+        WindowGroup {
+            if let mode = UserDefaults.standard.string(forKey: "previewMode") {
+                PreviewScreen(mode: mode)
+            } else {
+                ContentView()
+            }
+        }
     }
 }
 

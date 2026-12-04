@@ -4,37 +4,44 @@ import Combine
 
 // MARK: - Бегущий текст
 
-struct HeightKey: PreferenceKey {
-    static var defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
+struct HeightsKey: PreferenceKey {
+    static var defaultValue: [Int: CGFloat] = [:]
+    static func reduce(value: inout [Int: CGFloat], nextValue: () -> [Int: CGFloat]) {
+        value.merge(nextValue()) { $1 }
+    }
 }
 
 struct PrompterView: View {
-    let text: String
+    let blocks: [ScriptBlock]
     let fontSize: Double
     let weight: Font.Weight
     let color: Color
     let offset: CGFloat
+    @Binding var heights: [Int: CGFloat]
     @Binding var contentHeight: CGFloat
 
     var body: some View {
         GeometryReader { geo in
-            Text(text)
-                .font(.system(size: fontSize, weight: weight))
-                .foregroundColor(color)
-                .lineSpacing(fontSize * 0.25)
-                .shadow(color: .black, radius: 2)
-                .frame(width: max(0, geo.size.width - 32), alignment: .leading)
-                .fixedSize(horizontal: false, vertical: true)
-                .background(GeometryReader { g in
-                    Color.clear.preference(key: HeightKey.self, value: g.size.height)
-                })
-                .padding(.horizontal, 16)
-                .padding(.top, 12)
-                .offset(y: -offset)
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(blocks) { b in
+                    BlockView(block: b, fontSize: fontSize, weight: weight, color: color)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(GeometryReader { g in
+                            Color.clear.preference(key: HeightsKey.self, value: [b.id: g.size.height])
+                        })
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 12)
+            .frame(width: geo.size.width, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .offset(y: -offset)
         }
         .clipped()
-        .onPreferenceChange(HeightKey.self) { contentHeight = $0 }
+        .onPreferenceChange(HeightsKey.self) { h in
+            heights = h
+            contentHeight = h.values.reduce(0, +) + 12
+        }
     }
 }
 
@@ -68,6 +75,8 @@ struct RecorderView: View {
     @StateObject private var camera = CameraManager()
     @State private var offset: CGFloat = 0
     @State private var contentHeight: CGFloat = 0
+    @State private var blocks: [ScriptBlock] = []
+    @State private var heights: [Int: CGFloat] = [:]
     @State private var scrolling = false
     @State private var countdown: Int?
     @State private var dragStart: CGFloat?
@@ -168,6 +177,8 @@ struct RecorderView: View {
             camera.start(front: useFront, settings: camSettings)
         }
         .onChange(of: camSettings) { camera.update(settings: $0) }
+        .onAppear { blocks = parseScript(script) }
+        .onChange(of: script) { blocks = parseScript($0) }
         .sheet(isPresented: $showCameraSettings) {
             CameraSettingsSheet(camera: camera)
         }
@@ -179,7 +190,9 @@ struct RecorderView: View {
         .onReceive(tick) { _ in
             guard scrolling else { return }
             if offset < contentHeight {
-                offset += CGFloat(speed) / 60.0
+                // Строки с пометками (не для чтения вслух) пролетают в 4 раза быстрее
+                let factor: Double = isMarkerAtReadingLine() ? 4 : 1
+                offset += CGFloat(speed * factor) / 60.0
             } else {
                 scrolling = false
             }
@@ -200,12 +213,24 @@ struct RecorderView: View {
         }
     }
 
+    private func isMarkerAtReadingLine() -> Bool {
+        let y = offset + 24
+        var acc: CGFloat = 12
+        for b in blocks {
+            let h = heights[b.id] ?? 0
+            if y < acc + h { return b.kind != .spoken && b.kind != .gap }
+            acc += h
+        }
+        return false
+    }
+
     private var prompter: some View {
-        PrompterView(text: script,
+        PrompterView(blocks: blocks,
                      fontSize: fontSize,
                      weight: TextWeight.from(fontWeight).weight,
                      color: Color(hex: textColor),
                      offset: offset,
+                     heights: $heights,
                      contentHeight: $contentHeight)
             .contentShape(Rectangle())
             .onTapGesture(count: 2) { offset = 0 }
