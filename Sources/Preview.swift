@@ -38,7 +38,7 @@ struct PreviewScreen: View {
                          fontSize: 30,
                          weight: .semibold,
                          color: .white,
-                         offset: 0,
+                         offset: CGFloat(UserDefaults.standard.double(forKey: "previewOffset")),
                          heights: $heights,
                          contentHeight: $contentHeight)
                 .frame(height: UIScreen.main.bounds.height * 0.62)

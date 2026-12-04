@@ -78,12 +78,15 @@ jobs:
           APP=build-sim/Build/Products/Debug-iphonesimulator/Suflyor.app
           xcrun simctl install "$UDID" "$APP"
           mkdir -p shots
-          for mode in marked plain; do
+          shoot() {
             xcrun simctl terminate "$UDID" com.igor.suflyor || true
-            xcrun simctl launch "$UDID" com.igor.suflyor -previewMode $mode
+            xcrun simctl launch "$UDID" com.igor.suflyor -previewMode "$1" -previewOffset "$2"
             sleep 5
-            xcrun simctl io "$UDID" screenshot "shots/$mode.png"
-          done
+            xcrun simctl io "$UDID" screenshot "shots/$3.png"
+          }
+          shoot marked 0 marked
+          shoot plain 0 plain
+          shoot marked 700 marked-end
 
       - name: Publish screenshots to branch previews
         run: |
