@@ -50,6 +50,19 @@ struct RecorderView: View {
     @AppStorage("speed") private var speed: Double = 40
     @AppStorage("useFront") private var useFront = true
     @AppStorage("countdown") private var countdownOn = true
+    @AppStorage("camHeight") private var camHeight = 2160
+    @AppStorage("camFps") private var camFps = 30
+    @AppStorage("camHDR") private var camHDR = false
+    @AppStorage("camStab") private var camStab = "standard"
+    @AppStorage("camMirror") private var camMirror = false
+
+    @State private var showCameraSettings = false
+    @State private var focusPoint: CGPoint?
+    @State private var focusToken = 0
+
+    private var camSettings: CameraSettings {
+        CameraSettings(height: camHeight, fps: camFps, hdr: camHDR, stabilization: camStab, mirrorFront: camMirror)
+    }
 
     @Environment(\.dismiss) private var dismiss
     @StateObject private var camera = CameraManager()
@@ -65,7 +78,43 @@ struct RecorderView: View {
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            CameraPreview(session: camera.session).ignoresSafeArea()
+            CameraPreview(
+                session: camera.session,
+                onTap: { layerPoint, devicePoint, long in
+                    camera.focus(at: devicePoint, lock: long)
+                    focusPoint = layerPoint
+                    focusToken += 1
+                    let token = focusToken
+                    if !long {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                            if focusToken == token { focusPoint = nil }
+                        }
+                    }
+                },
+                onPinchBegan: { camera.pinchBegan() },
+                onPinch: { camera.pinchChanged($0) }
+            )
+            .overlay {
+                if let p = focusPoint {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 4)
+                            .stroke(Color.yellow, lineWidth: 1.5)
+                            .frame(width: 80, height: 80)
+                            .position(p)
+                        if camera.locked {
+                            Text("ФИКС. ЭКСПОЗИЦИЯ/ФОКУС")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundColor(.black)
+                                .padding(.horizontal, 6).padding(.vertical, 3)
+                                .background(Color.yellow)
+                                .cornerRadius(4)
+                                .position(x: p.x, y: max(20, p.y - 58))
+                        }
+                    }
+                    .allowsHitTesting(false)
+                }
+            }
+            .ignoresSafeArea()
 
             VStack(spacing: 0) {
                 prompter
@@ -116,7 +165,11 @@ struct RecorderView: View {
         .statusBarHidden()
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = true
-            camera.start(front: useFront)
+            camera.start(front: useFront, settings: camSettings)
+        }
+        .onChange(of: camSettings) { camera.update(settings: $0) }
+        .sheet(isPresented: $showCameraSettings) {
+            CameraSettingsSheet(camera: camera)
         }
         .onDisappear {
             UIApplication.shared.isIdleTimerDisabled = false
@@ -168,7 +221,68 @@ struct RecorderView: View {
     }
 
     private var controls: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 12) {
+            HStack(spacing: 8) {
+                Button { showCameraSettings = true } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "slider.horizontal.3")
+                        Text(camera.activeLabel.isEmpty ? "Камера" : camera.activeLabel)
+                    }
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 10).padding(.vertical, 8)
+                    .background(Color.black.opacity(0.45))
+                    .clipShape(Capsule())
+                }
+                .disabled(camera.isRecording)
+                .opacity(camera.isRecording ? 0.4 : 1)
+
+                Spacer()
+
+                ForEach(camera.lenses, id: \.self) { lens in
+                    let active = activeLens == lens
+                    Button { camera.setZoom(lens) } label: {
+                        Text(active ? zoomLabel(camera.zoom) : zoomLabel(lens, short: true))
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundColor(active ? .yellow : .white)
+                            .frame(width: active ? 42 : 34, height: active ? 42 : 34)
+                            .background(Color.black.opacity(0.5))
+                            .clipShape(Circle())
+                    }
+                }
+
+                Spacer()
+
+                if camera.hasTorch {
+                    Button { camera.setTorch(!camera.torchOn) } label: {
+                        Image(systemName: camera.torchOn ? "flashlight.on.fill" : "flashlight.off.fill")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundColor(camera.torchOn ? .yellow : .white)
+                            .frame(width: 38, height: 38)
+                            .background(Color.black.opacity(0.45))
+                            .clipShape(Circle())
+                    }
+                }
+            }
+
+            HStack(spacing: 10) {
+                Image(systemName: "sun.min.fill")
+                Slider(value: Binding(
+                    get: { camera.exposureBias },
+                    set: { camera.exposureBias = $0; camera.setBias($0) }
+                ), in: camera.biasRange)
+                Image(systemName: "sun.max.fill")
+                Button("0") {
+                    camera.exposureBias = 0
+                    camera.setBias(0)
+                }
+                .font(.system(size: 13, weight: .bold))
+                .frame(width: 30, height: 30)
+                .background(Color.black.opacity(0.45))
+                .clipShape(Circle())
+            }
+            .foregroundColor(.white)
+
             HStack(spacing: 10) {
                 roundButton("folder.fill") { showLibrary = true }
                     .disabled(camera.isRecording)
@@ -202,6 +316,16 @@ struct RecorderView: View {
         .padding(.top, 14)
         .padding(.bottom, 24)
         .background(LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .top, endPoint: .bottom))
+    }
+
+    private var activeLens: CGFloat? {
+        camera.lenses.last(where: { $0 <= camera.zoom + 0.05 }) ?? camera.lenses.first
+    }
+
+    private func zoomLabel(_ value: CGFloat, short: Bool = false) -> String {
+        let rounded = (value * 10).rounded() / 10
+        let text = rounded == rounded.rounded() ? String(format: "%.0f", rounded) : String(format: "%.1f", rounded)
+        return short ? text : text + "×"
     }
 
     private func roundButton(_ icon: String, action: @escaping () -> Void) -> some View {
