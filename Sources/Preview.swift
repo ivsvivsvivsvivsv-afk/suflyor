@@ -47,3 +47,25 @@ struct PreviewScreen: View {
         }
     }
 }
+
+
+/// Что видит внешний монитор: проверка масштаба и поворота
+struct MonitorPreview: View {
+    var body: some View {
+        let ud = UserDefaults.standard
+        let w = CGFloat(ud.double(forKey: "previewMonitorW"))
+        let h = CGFloat(ud.double(forKey: "previewMonitorH"))
+        ExternalPrompterView()
+            .frame(width: w > 0 ? w : 270, height: h > 0 ? h : 480)
+            .border(Color.gray)
+            .onAppear {
+                let s = PrompterState.shared
+                s.blocks = parseScript(previewMarked)
+                s.fontSize = 30
+                s.weight = .semibold
+                s.color = .white
+                s.offset = 0
+                s.recorderOpen = true
+            }
+    }
+}

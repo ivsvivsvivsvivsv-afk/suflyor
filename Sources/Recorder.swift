@@ -479,6 +479,7 @@ struct RecorderView: View {
     }
 
     private func begin() {
+        camera.takeTitle = scriptTitle
         camera.startRecording()
         scrolling = true
     }

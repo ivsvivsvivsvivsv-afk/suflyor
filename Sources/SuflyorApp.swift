@@ -10,8 +10,10 @@ struct SuflyorApp: App {
 
     var body: some Scene {
         WindowGroup {
-            if let mode = UserDefaults.standard.string(forKey: "previewMode") {
-                PreviewScreen(mode: mode)
+            if UserDefaults.standard.bool(forKey: "uploadSelfTest") {
+                UploadSelfTestView()
+            } else if let mode = UserDefaults.standard.string(forKey: "previewMode") {
+                if mode == "monitor" { MonitorPreview() } else { PreviewScreen(mode: mode) }
             } else {
                 ContentView()
             }
@@ -70,14 +72,14 @@ extension Color {
 }
 
 enum Keychain {
-    private static var base: [String: Any] {
+    private static func base(_ service: String, _ account: String) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
-         kSecAttrService as String: "suflyor.github",
-         kSecAttrAccount as String: "token"]
+         kSecAttrService as String: service,
+         kSecAttrAccount as String: account]
     }
 
-    static func get() -> String? {
-        var q = base
+    static func get(service: String = "suflyor.github", account: String = "token") -> String? {
+        var q = base(service, account)
         q[kSecReturnData as String] = true
         q[kSecMatchLimit as String] = kSecMatchLimitOne
         var out: AnyObject?
@@ -86,10 +88,10 @@ enum Keychain {
         return String(data: data, encoding: .utf8)
     }
 
-    static func set(_ value: String) {
-        SecItemDelete(base as CFDictionary)
+    static func set(_ value: String, service: String = "suflyor.github", account: String = "token") {
+        SecItemDelete(base(service, account) as CFDictionary)
         guard !value.isEmpty else { return }
-        var q = base
+        var q = base(service, account)
         q[kSecValueData as String] = Data(value.utf8)
         q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
         SecItemAdd(q as CFDictionary, nil)
@@ -112,6 +114,9 @@ struct ContentView: View {
     @AppStorage("monitorRotation") private var monitorRotation = 0
     @AppStorage("remoteAction") private var remoteAction = "record"
 
+    @ObservedObject private var uploader = Uploader.shared
+    @State private var showUploads = false
+    @State private var showPicker = false
     @State private var showRecorder = false
     @State private var showLibrary = false
     @State private var showGitHub = false
@@ -223,6 +228,23 @@ struct ContentView: View {
                 }
 
                 Section {
+                    Button { showPicker = true } label: {
+                        Label("Отправить видео из галереи", systemImage: "square.and.arrow.up")
+                    }
+                    Button { showUploads = true } label: {
+                        HStack {
+                            Label("Отправка на сервер", systemImage: "arrow.up.circle")
+                            Spacer()
+                            if uploader.pendingCount > 0 {
+                                Text("в очереди: \(uploader.pendingCount)").foregroundColor(.secondary)
+                            }
+                        }
+                    }
+                } header: {
+                    Text("Видео на сервер завода")
+                }
+
+                Section {
                     Button {
                         editing = false
                         showRecorder = true
@@ -254,6 +276,13 @@ struct ContentView: View {
             }
         }
         .sheet(isPresented: $showGitHub) { GitHubSettingsView() }
+        .sheet(isPresented: $showUploads) { UploadsView() }
+        .sheet(isPresented: $showPicker) {
+            VideoPicker {
+                showPicker = false
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { showUploads = true }
+            }
+        }
         .fullScreenCover(isPresented: $showRecorder) { RecorderView() }
     }
 }

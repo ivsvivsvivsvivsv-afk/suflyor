@@ -35,6 +35,8 @@ final class CameraManager: NSObject, ObservableObject, AVCaptureFileOutputRecord
     private var pinchStart: CGFloat = 1
 
     @Published var isRecording = false
+    /// Название текста суфлёра — попадает в имя файла при отправке на сервер
+    var takeTitle = "Без названия"
     @Published var message: String?
     @Published var permissionDenied = false
     @Published var supportedFps: [Int: Set<Int>] = [:]
@@ -366,16 +368,20 @@ final class CameraManager: NSObject, ObservableObject, AVCaptureFileOutputRecord
             report("Запись не удалась")
             return
         }
+        // Копия для отправки на сервер — до того, как временный файл будет удалён
+        let queued = Uploader.shared.enqueueRecording(file: outputFileURL, title: takeTitle)
+        let suffix = queued ? " и поставлено на отправку" : ""
         PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
             guard status == .authorized || status == .limited else {
-                self.report("Нет доступа к «Фото» — разреши в Настройках")
+                try? FileManager.default.removeItem(at: outputFileURL)
+                self.report(queued ? "Нет доступа к «Фото». Видео поставлено на отправку" : "Нет доступа к «Фото» — разреши в Настройках")
                 return
             }
             PHPhotoLibrary.shared().performChanges({
                 PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: outputFileURL)
             }) { ok, err in
                 try? FileManager.default.removeItem(at: outputFileURL)
-                self.report(ok ? "Видео сохранено в «Фото»" : "Ошибка сохранения: \(err?.localizedDescription ?? "")")
+                self.report(ok ? "Видео сохранено в «Фото»\(suffix)" : "Ошибка сохранения: \(err?.localizedDescription ?? "")\(suffix)")
             }
         }
     }
