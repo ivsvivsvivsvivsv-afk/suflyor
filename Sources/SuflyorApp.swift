@@ -88,13 +88,14 @@ enum Keychain {
         return String(data: data, encoding: .utf8)
     }
 
-    static func set(_ value: String, service: String = "suflyor.github", account: String = "token") {
+    @discardableResult
+    static func set(_ value: String, service: String = "suflyor.github", account: String = "token") -> Bool {
         SecItemDelete(base(service, account) as CFDictionary)
-        guard !value.isEmpty else { return }
+        guard !value.isEmpty else { return true }
         var q = base(service, account)
         q[kSecValueData as String] = Data(value.utf8)
         q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
-        SecItemAdd(q as CFDictionary, nil)
+        return SecItemAdd(q as CFDictionary, nil) == errSecSuccess
     }
 }
 

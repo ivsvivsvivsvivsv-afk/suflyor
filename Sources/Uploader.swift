@@ -103,15 +103,19 @@ final class Uploader: NSObject, ObservableObject, URLSessionDelegate, URLSession
     }
 
     static func credentials() -> (login: String, password: String)? {
+        // Только для облачной самопроверки (запуск с «-uploadSelfTest 1» против тестового приёмника)
+        if UserDefaults.standard.bool(forKey: "uploadSelfTest") { return ("test", "test") }
         guard let l = Keychain.get(service: "suflyor.upload", account: "login"), !l.isEmpty,
               let p = Keychain.get(service: "suflyor.upload", account: "password"), !p.isEmpty else { return nil }
         return (l, p)
     }
 
-    static func saveCredentials(login: String, password: String) {
-        Keychain.set(login, service: "suflyor.upload", account: "login")
-        Keychain.set(password, service: "suflyor.upload", account: "password")
+    @discardableResult
+    static func saveCredentials(login: String, password: String) -> Bool {
+        let a = Keychain.set(login, service: "suflyor.upload", account: "login")
+        let b = Keychain.set(password, service: "suflyor.upload", account: "password")
         shared.pump()
+        return a && b
     }
 
     // MARK: Запуск
@@ -228,7 +232,9 @@ final class Uploader: NSObject, ObservableObject, URLSessionDelegate, URLSession
         let job = UploadJob(serverName: uniqueName(name), localFile: copy.name, size: copy.size)
         jobs.append(job)
         save()
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        if !UserDefaults.standard.bool(forKey: "uploadSelfTest") {
+            UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        }
         pump()
     }
 
@@ -523,6 +529,7 @@ final class Uploader: NSObject, ObservableObject, URLSessionDelegate, URLSession
         let done = batchDone, failed = batchFailed
         batchDone = 0
         batchFailed = 0
+        if UserDefaults.standard.bool(forKey: "uploadSelfTest") { return }
         let content = UNMutableNotificationContent()
         content.title = "Суфлёр"
         if failed == 0 {
@@ -730,7 +737,10 @@ struct UploadSettingsView: View {
 
                 Section {
                     Button("Сохранить и проверить связь") {
-                        save()
+                        guard save() else {
+                            checkResult = "Не удалось сохранить в связке ключей айфона"
+                            return
+                        }
                         checkResult = "Проверяю…"
                         Uploader.shared.checkConnection { checkResult = $0 }
                     }
@@ -742,13 +752,14 @@ struct UploadSettingsView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Сохранить") { save(); dismiss() }
+                    Button("Сохранить") { _ = save(); dismiss() }
                 }
             }
         }
     }
 
-    private func save() {
+    @discardableResult
+    private func save() -> Bool {
         Uploader.saveCredentials(login: login.trimmingCharacters(in: .whitespacesAndNewlines),
                                  password: password.trimmingCharacters(in: .whitespacesAndNewlines))
     }

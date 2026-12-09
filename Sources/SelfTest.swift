@@ -41,7 +41,6 @@ struct UploadSelfTestView: View {
 
     private func run() async {
         let mb = max(UserDefaults.standard.integer(forKey: "uploadTestMB"), 5)
-        Uploader.saveCredentials(login: "test", password: "test")
         let started = Date()
         log = "Готовлю файлы…"
         let (a, shaA) = makeFile("a.mov", mb: mb)
