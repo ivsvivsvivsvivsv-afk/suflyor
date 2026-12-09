@@ -63,7 +63,9 @@ struct RecorderView: View {
     @AppStorage("camStab") private var camStab = "standard"
     @AppStorage("camMirror") private var camMirror = false
     @AppStorage("monitorMode") private var monitorMode = true
-    @AppStorage("remoteAction") private var remoteAction = "record"
+    @AppStorage("remoteAction") private var remoteAction = "smart"
+    @AppStorage("textFull") private var textFull = true
+    @State private var lastRemotePress = Date.distantPast
 
     @ObservedObject private var shared = PrompterState.shared
 
@@ -134,8 +136,9 @@ struct RecorderView: View {
 
             VStack(spacing: 0) {
                 prompter
-                    .frame(height: UIScreen.main.bounds.height * 0.40)
-                    .background(Color.black.opacity(bgOpacity))
+                    .frame(height: textFull ? nil : UIScreen.main.bounds.height * 0.40)
+                    .frame(maxHeight: textFull ? .infinity : nil)
+                    .background(Color.black.opacity(textFull ? max(bgOpacity, 0.85) : bgOpacity))
                     .overlay(alignment: .topTrailing) {
                         if !scrolling && countdown == nil {
                             Image(systemName: "pause.fill")
@@ -146,7 +149,7 @@ struct RecorderView: View {
                     // Текст остаётся «в раскладке» (телефон считает по нему строки), но не виден
                     .opacity(onMonitor ? 0 : 1)
                     .allowsHitTesting(!onMonitor)
-                Spacer()
+                if !textFull || onMonitor { Spacer() }
                 controls
             }
 
@@ -196,7 +199,7 @@ struct RecorderView: View {
             }
         }
         .statusBarHidden()
-        .background(RemoteKeys(onPrimary: remotePrimary, onSecondary: remoteSecondary))
+        .background(RemoteKeys(onPress: remotePress, onRaw: { noteKey($0) }))
         .background(ExternalAccessoryHost(enabled: monitorMode))
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = true
@@ -269,18 +272,28 @@ struct RecorderView: View {
         shared.lastKey = "\(name) \(f.string(from: Date()))"
     }
 
-    private func remotePrimary() {
-        noteKey("основная")
-        if remoteAction == "pause" {
-            togglePause()
-        } else {
+    /// Кнопка пульта. Режим «умный»: первое нажатие — старт записи и текста,
+    /// дальше каждое нажатие — пауза/продолжение текста, два быстрых нажатия — стоп записи.
+    private func remotePress() {
+        let now = Date()
+        let quickSecond = now.timeIntervalSince(lastRemotePress) < 0.8
+        lastRemotePress = now
+        switch remoteAction {
+        case "record":
             toggleRecording()
+        case "pause":
+            togglePause()
+        default:
+            if countdown != nil { return }
+            if !camera.isRecording {
+                toggleRecording()
+            } else if quickSecond {
+                camera.stopRecording()
+                scrolling = false
+            } else {
+                togglePause()
+            }
         }
-    }
-
-    private func remoteSecondary() {
-        noteKey("вторая")
-        togglePause()
     }
 
     private func togglePause() {

@@ -199,23 +199,29 @@ struct ExternalPrompterView: View {
 // MARK: - Кнопки пульта (громкость, Action, Camera Control, AirPods)
 
 struct RemoteKeys: UIViewRepresentable {
-    var onPrimary: () -> Void
-    var onSecondary: () -> Void
+    /// Любая кнопка пульта (у пульта кнопка одна) — одно действие
+    var onPress: () -> Void
+    /// Сырые события кнопки — для строки проверки на экране
+    var onRaw: (String) -> Void
 
     final class Coordinator {
-        var primary: () -> Void = {}
-        var secondary: () -> Void = {}
+        var press: () -> Void = {}
+        var raw: (String) -> Void = { _ in }
         var interaction: AnyObject?
         var volumeObserver: NSKeyValueObservation?
         var lastVolume: Float = AVAudioSession.sharedInstance().outputVolume
         var lastFire = Date.distantPast
 
         /// Не даём одному нажатию сработать дважды (событие кнопки + изменение громкости)
-        func fire(_ primary: Bool) {
+        func fire() {
             let now = Date()
-            guard now.timeIntervalSince(lastFire) > 0.4 else { return }
+            guard now.timeIntervalSince(lastFire) > 0.15 else { return }
             lastFire = now
-            DispatchQueue.main.async { primary ? self.primary() : self.secondary() }
+            DispatchQueue.main.async { self.press() }
+        }
+
+        func note(_ text: String) {
+            DispatchQueue.main.async { self.raw(text) }
         }
     }
 
@@ -225,17 +231,22 @@ struct RemoteKeys: UIViewRepresentable {
         let view = UIView()
         view.backgroundColor = .clear
         let c = context.coordinator
-        c.primary = onPrimary
-        c.secondary = onSecondary
+        c.press = onPress
+        c.raw = onRaw
 
         if #available(iOS 17.2, *) {
-            let interaction = AVCaptureEventInteraction(
-                primary: { [weak c] event in
-                    if event.phase == .ended { c?.fire(true) }
-                },
-                secondary: { [weak c] event in
-                    if event.phase == .ended { c?.fire(false) }
-                })
+            let handler: (AVCaptureEvent) -> Void = { [weak c] event in
+                switch event.phase {
+                case .began:
+                    c?.note("нажата")
+                    c?.fire()
+                case .ended:
+                    c?.note("отпущена")
+                default:
+                    c?.note("отмена")
+                }
+            }
+            let interaction = AVCaptureEventInteraction(primary: handler, secondary: handler)
             view.addInteraction(interaction)
             c.interaction = interaction
         }
@@ -243,15 +254,15 @@ struct RemoteKeys: UIViewRepresentable {
         // Запасной путь: пульт, который меняет громкость телефона
         c.volumeObserver = AVAudioSession.sharedInstance().observe(\.outputVolume, options: [.new]) { [weak c] _, change in
             guard let c, let new = change.newValue else { return }
-            let up = new >= c.lastVolume
             c.lastVolume = new
-            c.fire(up)
+            c.note("громкость")
+            c.fire()
         }
         return view
     }
 
     func updateUIView(_ uiView: UIView, context: Context) {
-        context.coordinator.primary = onPrimary
-        context.coordinator.secondary = onSecondary
+        context.coordinator.press = onPress
+        context.coordinator.raw = onRaw
     }
 }

@@ -113,7 +113,8 @@ struct ContentView: View {
     @AppStorage("countdown") private var countdownOn = true
     @AppStorage("monitorMode") private var monitorMode = true
     @AppStorage("monitorRotation") private var monitorRotation = 0
-    @AppStorage("remoteAction") private var remoteAction = "record"
+    @AppStorage("remoteAction") private var remoteAction = "smart"
+    @AppStorage("textFull") private var textFull = true
 
     @ObservedObject private var uploader = Uploader.shared
     @State private var showUploads = false
@@ -207,6 +208,7 @@ struct ContentView: View {
                     }
                     .pickerStyle(.segmented)
                     Toggle("Отсчёт 3-2-1 перед записью", isOn: $countdownOn)
+                    Toggle("Текст на весь экран (до кнопок)", isOn: $textFull)
                 }
 
                 Section {
@@ -219,13 +221,14 @@ struct ContentView: View {
                         Text("270°").tag(270)
                     }
                     Picker("Кнопка пульта", selection: $remoteAction) {
+                        Text("Старт, потом пауза текста").tag("smart")
                         Text("Старт/стоп записи").tag("record")
-                        Text("Пауза текста").tag("pause")
+                        Text("Только пауза текста").tag("pause")
                     }
                 } header: {
                     Text("Внешний монитор и пульт")
                 } footer: {
-                    Text("Подключи монитор (AirPlay) до открытия камеры. Тогда на айфоне будет только камера, а текст — на мониторе. Вторая кнопка пульта (громкость вниз) ставит текст на паузу.")
+                    Text("Кнопка пульта (громкость) — «Старт, потом пауза»: первое нажатие запускает запись и текст, дальше каждое нажатие ставит текст на паузу и снимает, два быстрых нажатия останавливают запись. Если подключить монитор (AirPlay) до открытия камеры, текст пойдёт на монитор, а на айфоне останется камера.")
                 }
 
                 Section {

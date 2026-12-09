@@ -79,6 +79,8 @@ final class Uploader: NSObject, ObservableObject, URLSessionDelegate, URLSession
     private let dir: URL
     private var session: URLSession!
     private var rescheduling = Set<UUID>()
+    /// Файлы, для которых задачу уже создали в этом запуске (чтобы не запустить второй раз)
+    private var startedHere = Set<UUID>()
     private var lastProgress: [UUID: Date] = [:]
     private var batchDone: Int { get { UserDefaults.standard.integer(forKey: "uploadBatchDone") } set { UserDefaults.standard.set(newValue, forKey: "uploadBatchDone") } }
     private var batchFailed: Int { get { UserDefaults.standard.integer(forKey: "uploadBatchFailed") } set { UserDefaults.standard.set(newValue, forKey: "uploadBatchFailed") } }
@@ -143,12 +145,16 @@ final class Uploader: NSObject, ObservableObject, URLSessionDelegate, URLSession
 
     /// После перезапуска приложения: незаконченные отправки подхватываются
     func reconcile() {
+        // Берём только те файлы, что были «в пути» до запуска: новые, поставленные
+        // уже в этом запуске, трогать нельзя (иначе они уйдут дважды)
+        let before = Set(jobs.filter { $0.state == .uploading }.map { $0.id })
         session.getAllTasks { [weak self] tasks in
             let live = Set(tasks.compactMap { $0.taskDescription })
             DispatchQueue.main.async {
                 guard let self else { return }
                 for i in self.jobs.indices where self.jobs[i].state == .uploading {
-                    if !live.contains(self.jobs[i].id.uuidString) {
+                    let id = self.jobs[i].id
+                    if before.contains(id), !self.startedHere.contains(id), !live.contains(id.uuidString) {
                         self.jobs[i].state = .waiting
                     }
                 }
@@ -291,6 +297,7 @@ final class Uploader: NSObject, ObservableObject, URLSessionDelegate, URLSession
         if job.attempts > 0 {
             task.earliestBeginDate = Date().addingTimeInterval(backoff(job.attempts))
         }
+        startedHere.insert(job.id)
         jobs[i].state = .uploading
         jobs[i].sent = 0
         jobs[i].note = job.attempts > 0 ? "Повтор после обрыва…" : ""
@@ -367,6 +374,7 @@ final class Uploader: NSObject, ObservableObject, URLSessionDelegate, URLSession
         guard let d = task.taskDescription, let id = UUID(uuidString: d) else { return }
         lastProgress[id] = nil
         guard let i = index(id) else { return }   // файл убрали из списка
+        if jobs[i].state == .done { return }      // запоздалый ответ по уже принятому файлу
 
         let code = (task.response as? HTTPURLResponse)?.statusCode
 
