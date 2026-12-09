@@ -6,6 +6,8 @@ import Security
 
 @main
 struct SuflyorApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+
     var body: some Scene {
         WindowGroup {
             if let mode = UserDefaults.standard.string(forKey: "previewMode") {
@@ -106,6 +108,9 @@ struct ContentView: View {
     @AppStorage("speed") private var speed: Double = 40
     @AppStorage("useFront") private var useFront = true
     @AppStorage("countdown") private var countdownOn = true
+    @AppStorage("monitorMode") private var monitorMode = true
+    @AppStorage("monitorRotation") private var monitorRotation = 0
+    @AppStorage("remoteAction") private var remoteAction = "record"
 
     @State private var showRecorder = false
     @State private var showLibrary = false
@@ -196,6 +201,25 @@ struct ContentView: View {
                     }
                     .pickerStyle(.segmented)
                     Toggle("Отсчёт 3-2-1 перед записью", isOn: $countdownOn)
+                }
+
+                Section {
+                    Toggle("Текст на внешнем мониторе", isOn: $monitorMode)
+                        .onChange(of: monitorMode) { _ in ExternalDisplay.shared.refresh() }
+                    Picker("Поворот текста на мониторе", selection: $monitorRotation) {
+                        Text("Нет").tag(0)
+                        Text("90°").tag(90)
+                        Text("180°").tag(180)
+                        Text("270°").tag(270)
+                    }
+                    Picker("Кнопка пульта", selection: $remoteAction) {
+                        Text("Старт/стоп записи").tag("record")
+                        Text("Пауза текста").tag("pause")
+                    }
+                } header: {
+                    Text("Внешний монитор и пульт")
+                } footer: {
+                    Text("Подключи монитор (AirPlay) до открытия камеры. Тогда на айфоне будет только камера, а текст — на мониторе. Вторая кнопка пульта (громкость вниз) ставит текст на паузу.")
                 }
 
                 Section {

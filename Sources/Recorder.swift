@@ -62,6 +62,10 @@ struct RecorderView: View {
     @AppStorage("camHDR") private var camHDR = false
     @AppStorage("camStab") private var camStab = "standard"
     @AppStorage("camMirror") private var camMirror = false
+    @AppStorage("monitorMode") private var monitorMode = true
+    @AppStorage("remoteAction") private var remoteAction = "record"
+
+    @ObservedObject private var shared = PrompterState.shared
 
     @State private var showCameraSettings = false
     @State private var focusPoint: CGPoint?
@@ -81,6 +85,9 @@ struct RecorderView: View {
     @State private var countdown: Int?
     @State private var dragStart: CGFloat?
     @State private var showLibrary = false
+
+    /// Текст уходит на внешний монитор, на телефоне остаётся только камера
+    private var onMonitor: Bool { monitorMode && shared.externalSize != nil }
 
     private let tick = Timer.publish(every: 1.0 / 60.0, on: .main, in: .common).autoconnect()
 
@@ -136,8 +143,25 @@ struct RecorderView: View {
                                 .padding(8)
                         }
                     }
+                    // Текст остаётся «в раскладке» (телефон считает по нему строки), но не виден
+                    .opacity(onMonitor ? 0 : 1)
+                    .allowsHitTesting(!onMonitor)
                 Spacer()
                 controls
+            }
+
+            if monitorMode {
+                VStack {
+                    Text(monitorBadge)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 10).padding(.vertical, 6)
+                        .background(Color.black.opacity(0.55))
+                        .clipShape(Capsule())
+                    Spacer()
+                }
+                .padding(.top, 8)
+                .allowsHitTesting(false)
             }
 
             if let c = countdown {
@@ -172,22 +196,28 @@ struct RecorderView: View {
             }
         }
         .statusBarHidden()
+        .background(RemoteKeys(onPrimary: remotePrimary, onSecondary: remoteSecondary))
+        .background(ExternalAccessoryHost(enabled: monitorMode))
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = true
             camera.start(front: useFront, settings: camSettings)
+            shared.recorderOpen = true
+            syncShared()
         }
         .onChange(of: camSettings) { camera.update(settings: $0) }
-        .onAppear { blocks = parseScript(script) }
-        .onChange(of: script) { blocks = parseScript($0) }
+        .onAppear { setBlocks(parseScript(script)) }
+        .onChange(of: script) { setBlocks(parseScript($0)) }
         .sheet(isPresented: $showCameraSettings) {
             CameraSettingsSheet(camera: camera)
         }
         .onDisappear {
+            shared.recorderOpen = false
             UIApplication.shared.isIdleTimerDisabled = false
             camera.stopRecording()
             camera.stopSession()
         }
         .onReceive(tick) { _ in
+            syncShared()
             guard scrolling else { return }
             if offset < contentHeight {
                 // Строки с пометками (не для чтения вслух) пролетают в 4 раза быстрее
@@ -211,6 +241,51 @@ struct RecorderView: View {
                 scrolling = false
             }
         }
+    }
+
+    private func setBlocks(_ new: [ScriptBlock]) {
+        blocks = new
+        shared.blocks = new
+    }
+
+    /// Передаём состояние на внешний монитор, только если что-то изменилось
+    private func syncShared() {
+        if shared.offset != offset { shared.offset = offset }
+        if shared.fontSize != fontSize { shared.fontSize = fontSize }
+        let w = TextWeight.from(fontWeight).weight
+        if shared.weight != w { shared.weight = w }
+        let c = Color(hex: textColor)
+        if shared.color != c { shared.color = c }
+    }
+
+    private var monitorBadge: String {
+        let size = shared.externalSize.map { "есть \(Int($0.width))×\(Int($0.height))" } ?? "не найден"
+        return "Монитор: \(size) · iOS \(UIDevice.current.systemVersion) · пульт: \(shared.lastKey)"
+    }
+
+    private func noteKey(_ name: String) {
+        let f = DateFormatter()
+        f.dateFormat = "HH:mm:ss"
+        shared.lastKey = "\(name) \(f.string(from: Date()))"
+    }
+
+    private func remotePrimary() {
+        noteKey("основная")
+        if remoteAction == "pause" {
+            togglePause()
+        } else {
+            toggleRecording()
+        }
+    }
+
+    private func remoteSecondary() {
+        noteKey("вторая")
+        togglePause()
+    }
+
+    private func togglePause() {
+        if offset >= contentHeight { offset = 0 }
+        scrolling.toggle()
     }
 
     private func isMarkerAtReadingLine() -> Bool {
@@ -312,6 +387,10 @@ struct RecorderView: View {
                 roundButton("folder.fill") { showLibrary = true }
                     .disabled(camera.isRecording)
                     .opacity(camera.isRecording ? 0.3 : 1)
+                if onMonitor {
+                    roundButton(scrolling ? "pause.fill" : "play.fill") { togglePause() }
+                    roundButton("backward.end.fill") { offset = 0; scrolling = false }
+                }
                 Image(systemName: "tortoise.fill")
                 Slider(value: $speed, in: 5...150)
                 Image(systemName: "hare.fill")

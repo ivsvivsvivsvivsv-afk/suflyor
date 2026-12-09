@@ -17,6 +17,12 @@ targets:
         UILaunchScreen: {}
         UIRequiresFullScreen: true
         UIStatusBarHidden: true
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleExternalDisplayNonInteractive:
+              - UISceneConfigurationName: ExternalDisplay
+                UISceneDelegateClassName: ExternalSceneDelegate
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         NSCameraUsageDescription: Камера нужна, чтобы снимать видео с суфлёром.
         NSMicrophoneUsageDescription: Микрофон нужен, чтобы записывать звук в видео.
