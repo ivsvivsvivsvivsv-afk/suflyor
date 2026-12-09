@@ -1,0 +1,11 @@
+{"ev": "propfind", "name": "", "t": 1796824797.68}
+{"ev": "put", "name": "2026-12-09_140527__Тест отправки__01.mov", "code": 201, "size": 157286400, "sha256": "ab179a3504ff2b4b5beaa806c91e66e8c4149ae731f5ba06e76a80909c5904a2", "t": 1796825132.73}
+{"ev": "propfind", "name": "2026-12-09_140527__Тест отправки__01.mov", "t": 1796825133.42}
+{"ev": "put", "name": "2026-12-09_140527__Тест отправки__02.mov", "code": 201, "size": 157286400, "sha256": "ab179a3504ff2b4b5beaa806c91e66e8c4149ae731f5ba06e76a80909c5904a2", "t": 1796825133.52}
+{"ev": "propfind", "name": "2026-12-09_140527__Тест отправки__02.mov", "t": 1796825133.58}
+{"ev": "put", "name": "2026-12-09_140527__drop-mid test__01.mov", "code": "dropped-mid", "got": 6291456, "of": 20971520, "t": 1796825133.75}
+{"ev": "put", "name": "2026-12-09_140527__drop-after test__01.mov", "code": "stored-dropped", "size": 41943040, "sha256": "2bb493ce3565639f2ec54b120a2aa25d442676bf8222ed1337663dc7f4be2681", "t": 1796825133.94}
+{"ev": "put", "name": "2026-12-09_140527__drop-mid test__01.mov", "code": 201, "size": 20971520, "sha256": "28c2321ff6c179c2bbc6fa2ef728fc8df9a3bd0743da818a9e13e855f55ff5c6", "t": 1796825134.94}
+{"ev": "propfind", "name": "2026-12-09_140527__drop-mid test__01.mov", "t": 1796825134.96}
+{"ev": "put", "name": "2026-12-09_140527__drop-after test__01.mov", "code": 412, "t": 1796825135.02}
+{"ev": "propfind", "name": "2026-12-09_140527__drop-after test__01.mov", "t": 1796825135.05}
